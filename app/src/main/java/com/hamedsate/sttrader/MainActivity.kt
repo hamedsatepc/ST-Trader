@@ -16,6 +16,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -275,17 +276,25 @@ private fun AppShell(
     onTabSelected: (TraderTab) -> Unit,
     onBack: () -> Unit
 ) {
+    var openedInstrument by remember { mutableStateOf<MarketInstrument?>(null) }
+
+    BackHandler(enabled = openedInstrument != null) {
+        openedInstrument = null
+    }
+
     Column(Modifier.fillMaxSize().background(CanvasBg)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 20.dp, top = 14.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = {
+                if (openedInstrument != null) openedInstrument = null else onBack()
+            }) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Navy)
             }
             Column(Modifier.weight(1f)) {
                 Text("ST Trader", color = Navy, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                Text(selectedTab.label, color = Muted, fontSize = 11.sp)
+                Text(openedInstrument?.symbol ?: selectedTab.label, color = Muted, fontSize = 11.sp)
             }
             Surface(color = SoftGreen, shape = CircleShape) {
                 Text(
@@ -300,19 +309,33 @@ private fun AppShell(
         }
 
         AnimatedContent(
-            targetState = selectedTab,
+            targetState = openedInstrument to selectedTab,
             modifier = Modifier.weight(1f),
             transitionSpec = {
                 (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 16 }) togetherWith
                     (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 20 })
             },
-            label = "tab_transition"
-        ) { tab ->
-            when (tab) {
-                TraderTab.HOME -> HomeScreen(onOpenMarkets = { onTabSelected(TraderTab.MARKETS) })
-                TraderTab.MARKETS -> MarketsScreen()
-                TraderTab.TOOLS -> ToolsScreen()
-                TraderTab.JOURNAL -> JournalScreen()
+            label = "screen_transition"
+        ) { screen ->
+            val instrument = screen.first
+            val tab = screen.second
+            if (instrument != null) {
+                MarketDetailScreen(
+                    instrument = instrument,
+                    onBack = { openedInstrument = null }
+                )
+            } else {
+                when (tab) {
+                    TraderTab.HOME -> HomeScreen(
+                        onOpenMarkets = { onTabSelected(TraderTab.MARKETS) },
+                        onInstrumentSelected = { openedInstrument = it }
+                    )
+                    TraderTab.MARKETS -> MarketsScreen(
+                        onInstrumentSelected = { openedInstrument = it }
+                    )
+                    TraderTab.TOOLS -> ToolsScreen()
+                    TraderTab.JOURNAL -> JournalScreen()
+                }
             }
         }
 
@@ -350,7 +373,10 @@ private fun AppShell(
 }
 
 @Composable
-private fun HomeScreen(onOpenMarkets: () -> Unit) {
+private fun HomeScreen(
+    onOpenMarkets: () -> Unit,
+    onInstrumentSelected: (MarketInstrument) -> Unit
+) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
     ) {
@@ -390,10 +416,10 @@ private fun HomeScreen(onOpenMarkets: () -> Unit) {
             Text("DEMO DATA", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
         Spacer(Modifier.height(9.dp))
-        MarketRow("BTC", "Bitcoin", "$67,420", "+2.40%")
-        MarketRow("ETH", "Ethereum", "$3,520", "+1.15%")
-        MarketRow("EUR/USD", "Forex", "1.0842", "-0.28%")
-        MarketRow("XAU/USD", "Gold", "2,345.60", "+0.62%")
+        MarketRow("BTC", "Bitcoin", "$67,420", "+2.40%") { onInstrumentSelected(DemoMarkets.find("BTC")) }
+        MarketRow("ETH", "Ethereum", "$3,520", "+1.15%") { onInstrumentSelected(DemoMarkets.find("ETH")) }
+        MarketRow("EUR/USD", "Forex", "1.0842", "-0.28%") { onInstrumentSelected(DemoMarkets.find("EUR/USD")) }
+        MarketRow("XAU/USD", "Gold", "2,345.60", "+0.62%") { onInstrumentSelected(DemoMarkets.find("XAU/USD")) }
         Spacer(Modifier.height(18.dp))
         Text(
             "Demo values are for layout preview only. Connect a market-data provider before using prices in trading decisions.",
@@ -406,7 +432,7 @@ private fun HomeScreen(onOpenMarkets: () -> Unit) {
 }
 
 @Composable
-private fun MarketsScreen() {
+private fun MarketsScreen(onInstrumentSelected: (MarketInstrument) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(8.dp))
         Text("Explore markets", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
@@ -424,30 +450,32 @@ private fun MarketsScreen() {
         }
         Spacer(Modifier.height(14.dp))
         Text("Crypto", color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        MarketRow("BTC", "Bitcoin", "$67,420", "+2.40%")
-        MarketRow("ETH", "Ethereum", "$3,520", "+1.15%")
-        MarketRow("SOL", "Solana", "$142.80", "-0.74%")
+        MarketRow("BTC", "Bitcoin", "$67,420", "+2.40%") { onInstrumentSelected(DemoMarkets.find("BTC")) }
+        MarketRow("ETH", "Ethereum", "$3,520", "+1.15%") { onInstrumentSelected(DemoMarkets.find("ETH")) }
+        MarketRow("SOL", "Solana", "$142.80", "-0.74%") { onInstrumentSelected(DemoMarkets.find("SOL")) }
         Spacer(Modifier.height(12.dp))
         Text("Forex", color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        MarketRow("EUR/USD", "Euro / US Dollar", "1.0842", "-0.28%")
-        MarketRow("GBP/USD", "British Pound / US Dollar", "1.2710", "+0.18%")
+        MarketRow("EUR/USD", "Euro / US Dollar", "1.0842", "-0.28%") { onInstrumentSelected(DemoMarkets.find("EUR/USD")) }
+        MarketRow("GBP/USD", "British Pound / US Dollar", "1.2710", "+0.18%") { onInstrumentSelected(DemoMarkets.find("GBP/USD")) }
         Spacer(Modifier.height(12.dp))
         Text("Stocks", color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        MarketRow("AAPL", "Apple", "$258.30", "+0.45%")
-        MarketRow("NVDA", "NVIDIA", "$194.50", "+1.20%")
+        MarketRow("AAPL", "Apple", "$258.30", "+0.45%") { onInstrumentSelected(DemoMarkets.find("AAPL")) }
+        MarketRow("NVDA", "NVIDIA", "$194.50", "+1.20%") { onInstrumentSelected(DemoMarkets.find("NVDA")) }
         Spacer(Modifier.height(12.dp))
         Text("Commodities", color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        MarketRow("XAU/USD", "Gold", "2,345.60", "+0.62%")
-        MarketRow("WTI", "Crude Oil", "78.40", "-0.31%")
+        MarketRow("XAU/USD", "Gold", "2,345.60", "+0.62%") { onInstrumentSelected(DemoMarkets.find("XAU/USD")) }
+        MarketRow("WTI", "Crude Oil", "78.40", "-0.31%") { onInstrumentSelected(DemoMarkets.find("WTI")) }
         Spacer(Modifier.height(20.dp))
     }
 }
 
 @Composable
-private fun MarketRow(symbol: String, name: String, price: String, change: String) {
+private fun MarketRow(symbol: String, name: String, price: String, change: String, onClick: (() -> Unit)? = null) {
     val positive = !change.startsWith("-")
     Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).then(
+            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+        ),
         shape = RoundedCornerShape(17.dp),
         colors = CardDefaults.cardColors(containerColor = White)
     ) {
