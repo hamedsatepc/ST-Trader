@@ -1,0 +1,635 @@
+package com.hamedsate.sttrader
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import java.util.Locale
+import kotlin.math.abs
+
+private val Navy = Color(0xFF102B50)
+private val Green = Color(0xFF08A66A)
+private val GreenDark = Color(0xFF078653)
+private val CanvasBg = Color(0xFFF4F6F9)
+private val Muted = Color(0xFF8793A3)
+private val Ink = Color(0xFF18283D)
+private val SoftGreen = Color(0xFFE9F7F0)
+private val SoftBlue = Color(0xFFEEF3FA)
+private val White = Color.White
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        applyImmersiveMode()
+        setContent { STTraderApp() }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyImmersiveMode()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyImmersiveMode() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+}
+
+private enum class TraderTab(val label: String) {
+    HOME("Home"), MARKETS("Markets"), TOOLS("Tools"), JOURNAL("Journal")
+}
+
+@Composable
+private fun STTraderApp() {
+    var started by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableStateOf(TraderTab.HOME) }
+    var showExitDialog by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    val goBack = {
+        if (selectedTab != TraderTab.HOME) selectedTab = TraderTab.HOME
+        else showExitDialog = true
+    }
+
+    BackHandler {
+        if (showExitDialog) {
+            showExitDialog = false
+        } else if (started) {
+            goBack()
+        } else {
+            showExitDialog = true
+        }
+    }
+
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = Green,
+            onPrimary = White,
+            secondary = Navy,
+            background = CanvasBg,
+            surface = White,
+            onSurface = Ink
+        )
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = CanvasBg) {
+            AnimatedContent(
+                targetState = started,
+                transitionSpec = {
+                    (fadeIn(tween(420, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(tween(420)) { it / 12 }) togetherWith
+                        (fadeOut(tween(260)) + slideOutHorizontally(tween(260)) { -it / 16 })
+                },
+                label = "welcome_to_app"
+            ) { isStarted ->
+                if (isStarted) {
+                    AppShell(
+                        selectedTab = selectedTab,
+                        onTabSelected = { selectedTab = it },
+                        onBack = goBack
+                    )
+                } else {
+                    WelcomeScreen(onStart = { started = true })
+                }
+            }
+        }
+
+        if (showExitDialog) {
+            AlertDialog(
+                onDismissRequest = { showExitDialog = false },
+                title = { Text("Leave ST Trader?", color = Navy, fontWeight = FontWeight.Bold) },
+                text = { Text("Are you sure you want to close the app?", color = Muted) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showExitDialog = false
+                        (context as? ComponentActivity)?.finish()
+                    }) {
+                        Text("Exit", color = GreenDark, fontWeight = FontWeight.SemiBold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showExitDialog = false }) {
+                        Text("Stay", color = Muted)
+                    }
+                },
+                containerColor = White,
+                shape = RoundedCornerShape(24.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun WelcomeScreen(onStart: () -> Unit) {
+    var reveal by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { reveal = true }
+    val logoScale by animateFloatAsState(
+        targetValue = if (reveal) 1f else 0.78f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 90f),
+        label = "logo_scale"
+    )
+    val logoAlpha by animateFloatAsState(
+        targetValue = if (reveal) 1f else 0f,
+        animationSpec = tween(850, easing = FastOutSlowInEasing),
+        label = "logo_fade"
+    )
+
+    Box(
+        modifier = Modifier.fillMaxSize().background(CanvasBg).padding(horizontal = 28.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Image(
+                painter = painterResource(R.drawable.st_trader_logo),
+                contentDescription = "ST Trader logo",
+                modifier = Modifier.size(170.dp).scale(logoScale).alpha(logoAlpha)
+            )
+            Spacer(Modifier.height(24.dp))
+            AnimatedVisibility(visible = reveal, enter = fadeIn(tween(650, delayMillis = 180))) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Welcome to", fontSize = 19.sp, color = Muted, fontWeight = FontWeight.Medium)
+                    Text("ST Trader", fontSize = 36.sp, color = Navy, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(9.dp))
+                    Text(
+                        "Your smarter trading companion.",
+                        color = Muted,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            Spacer(Modifier.height(34.dp))
+            AnimatedVisibility(visible = reveal, enter = fadeIn(tween(700, delayMillis = 320))) {
+                Button(
+                    onClick = onStart,
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Green)
+                ) {
+                    Text("Get Started", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(10.dp))
+                    Icon(Icons.Default.TrendingUp, contentDescription = null)
+                }
+            }
+        }
+
+        Text(
+            "Created by Hamed Sate",
+            color = Muted,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp)
+        )
+    }
+}
+
+@Composable
+private fun AppShell(
+    selectedTab: TraderTab,
+    onTabSelected: (TraderTab) -> Unit,
+    onBack: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().background(CanvasBg)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 20.dp, top = 14.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = Navy)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("ST Trader", color = Navy, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Text(selectedTab.label, color = Muted, fontSize = 11.sp)
+            }
+            Surface(color = SoftGreen, shape = CircleShape) {
+                Text(
+                    "DEMO",
+                    color = GreenDark,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                )
+            }
+        }
+
+        AnimatedContent(
+            targetState = selectedTab,
+            modifier = Modifier.weight(1f),
+            transitionSpec = {
+                (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 16 }) togetherWith
+                    (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 20 })
+            },
+            label = "tab_transition"
+        ) { tab ->
+            when (tab) {
+                TraderTab.HOME -> HomeScreen(onOpenMarkets = { onTabSelected(TraderTab.MARKETS) })
+                TraderTab.MARKETS -> MarketsScreen()
+                TraderTab.TOOLS -> ToolsScreen()
+                TraderTab.JOURNAL -> JournalScreen()
+            }
+        }
+
+        NavigationBar(containerColor = White, tonalElevation = 0.dp) {
+            NavigationBarItem(
+                selected = selectedTab == TraderTab.HOME,
+                onClick = { onTabSelected(TraderTab.HOME) },
+                icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                label = { Text("Home") },
+                colors = NavigationBarItemDefaults.colors(selectedIconColor = GreenDark, indicatorColor = SoftGreen)
+            )
+            NavigationBarItem(
+                selected = selectedTab == TraderTab.MARKETS,
+                onClick = { onTabSelected(TraderTab.MARKETS) },
+                icon = { Icon(Icons.Default.ShowChart, contentDescription = null) },
+                label = { Text("Markets") },
+                colors = NavigationBarItemDefaults.colors(selectedIconColor = GreenDark, indicatorColor = SoftGreen)
+            )
+            NavigationBarItem(
+                selected = selectedTab == TraderTab.TOOLS,
+                onClick = { onTabSelected(TraderTab.TOOLS) },
+                icon = { Icon(Icons.Default.Calculate, contentDescription = null) },
+                label = { Text("Tools") },
+                colors = NavigationBarItemDefaults.colors(selectedIconColor = GreenDark, indicatorColor = SoftGreen)
+            )
+            NavigationBarItem(
+                selected = selectedTab == TraderTab.JOURNAL,
+                onClick = { onTabSelected(TraderTab.JOURNAL) },
+                icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
+                label = { Text("Journal") },
+                colors = NavigationBarItemDefaults.colors(selectedIconColor = GreenDark, indicatorColor = SoftGreen)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(onOpenMarkets: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
+    ) {
+        Spacer(Modifier.height(8.dp))
+        Text("Market overview", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Text("A clear view of the markets you follow.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(17.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Navy)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(19.dp)) {
+                Text("WATCHLIST SNAPSHOT", color = Color(0xFFB6C5D8), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                Spacer(Modifier.height(9.dp))
+                Text("Markets at a glance", color = White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("Demo preview · Prices are not live", color = Color(0xFFD4DEEA), fontSize = 11.sp)
+                Spacer(Modifier.height(10.dp))
+                MiniChart(Modifier.fillMaxWidth().height(104.dp), lineColor = Color(0xFF55D8A2))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Explore markets", color = Color(0xFFBFEED8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(5.dp))
+                    Icon(Icons.Default.TrendingUp, contentDescription = null, tint = Color(0xFFBFEED8), modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onOpenMarkets) {
+                        Text("Open", color = White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(17.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Popular markets", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("DEMO DATA", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        }
+        Spacer(Modifier.height(9.dp))
+        MarketRow("BTC", "Bitcoin", "$67,420", "+2.40%")
+        MarketRow("ETH", "Ethereum", "$3,520", "+1.15%")
+        MarketRow("EUR/USD", "Forex", "1.0842", "-0.28%")
+        MarketRow("XAU/USD", "Gold", "2,345.60", "+0.62%")
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "Demo values are for layout preview only. Connect a market-data provider before using prices in trading decisions.",
+            color = Muted,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
+    }
+}
+
+@Composable
+private fun MarketsScreen() {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+        Spacer(Modifier.height(8.dp))
+        Text("Explore markets", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Track instruments from different asset classes.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(13.dp))
+        Surface(color = SoftBlue, shape = RoundedCornerShape(12.dp)) {
+            Text(
+                "DEMO SNAPSHOT · NOT LIVE MARKET DATA",
+                color = Navy,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("Crypto", color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        MarketRow("BTC", "Bitcoin", "$67,420", "+2.40%")
+        MarketRow("ETH", "Ethereum", "$3,520", "+1.15%")
+        MarketRow("SOL", "Solana", "$142.80", "-0.74%")
+        Spacer(Modifier.height(12.dp))
+        Text("Forex", color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        MarketRow("EUR/USD", "Euro / US Dollar", "1.0842", "-0.28%")
+        MarketRow("GBP/USD", "British Pound / US Dollar", "1.2710", "+0.18%")
+        Spacer(Modifier.height(12.dp))
+        Text("Commodities", color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        MarketRow("XAU/USD", "Gold", "2,345.60", "+0.62%")
+        MarketRow("WTI", "Crude Oil", "78.40", "-0.31%")
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun MarketRow(symbol: String, name: String, price: String, change: String) {
+    val positive = !change.startsWith("-")
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = White)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(39.dp).clip(RoundedCornerShape(13.dp)).background(if (positive) SoftGreen else SoftBlue),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(symbol.take(1), color = if (positive) GreenDark else Navy, fontWeight = FontWeight.ExtraBold)
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(symbol, color = Navy, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text(name, color = Muted, fontSize = 10.sp)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(price, color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text(change, color = if (positive) GreenDark else Color(0xFFD45B5B), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniChart(modifier: Modifier = Modifier, lineColor: Color = Green) {
+    Canvas(modifier) {
+        val points = listOf(
+            0.82f to 0.68f, 0.12f to 0.55f, 0.24f to 0.64f, 0.36f to 0.37f,
+            0.48f to 0.50f, 0.59f to 0.29f, 0.69f to 0.42f, 0.81f to 0.18f,
+            0.96f to 0.22f
+        )
+        val path = Path()
+        points.forEachIndexed { index, point ->
+            val x = point.first * size.width
+            val y = point.second * size.height
+            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, lineColor, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+        points.forEach { point ->
+            drawCircle(lineColor.copy(alpha = 0.85f), radius = 2.4.dp.toPx(), center = Offset(point.first * size.width, point.second * size.height))
+        }
+    }
+}
+
+@Composable
+private fun ToolsScreen() {
+    var balance by remember { mutableStateOf("1000") }
+    var riskPercent by remember { mutableStateOf("1") }
+    var entry by remember { mutableStateOf("100") }
+    var stop by remember { mutableStateOf("95") }
+    var result by remember { mutableStateOf<Pair<Double, Double>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+        Spacer(Modifier.height(8.dp))
+        Text("Trading tools", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Plan position size with a defined risk limit.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(16.dp))
+        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = White)) {
+            Column(Modifier.fillMaxWidth().padding(17.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(SoftGreen), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Calculate, contentDescription = null, tint = GreenDark)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text("Position size calculator", color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Basic linear-price risk estimate", color = Muted, fontSize = 10.sp)
+                    }
+                }
+                Spacer(Modifier.height(15.dp))
+                NumberInput("Account balance", balance, { balance = it; result = null }, "For example 1000")
+                NumberInput("Risk per trade (%)", riskPercent, { riskPercent = it; result = null }, "For example 1")
+                NumberInput("Entry price", entry, { entry = it; result = null }, "Planned entry")
+                NumberInput("Stop-loss price", stop, { stop = it; result = null }, "Planned stop")
+                error?.let {
+                    Text(it, color = Color(0xFFD04E4E), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+                }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        val b = balance.toDoubleOrNull()
+                        val r = riskPercent.toDoubleOrNull()
+                        val e = entry.toDoubleOrNull()
+                        val s = stop.toDoubleOrNull()
+                        if (b == null || r == null || e == null || s == null ||
+                            b <= 0 || r <= 0 || r > 100 || e <= 0 || s <= 0 || e == s
+                        ) {
+                            error = "Enter valid positive numbers. Entry and stop must differ."
+                            result = null
+                        } else {
+                            val cashRisk = b * r / 100.0
+                            val quantity = cashRisk / abs(e - s)
+                            result = quantity to cashRisk
+                            error = null
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(15.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Green)
+                ) {
+                    Text("Calculate position size", fontWeight = FontWeight.Bold)
+                }
+                result?.let { (quantity, cashRisk) ->
+                    Spacer(Modifier.height(14.dp))
+                    Surface(color = SoftGreen, shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                            Text("ESTIMATED RESULT", color = GreenDark, fontWeight = FontWeight.ExtraBold, fontSize = 9.sp, letterSpacing = 1.4.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Text("${String.format(Locale.US, "%.4f", quantity)} units", color = Navy, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Planned risk: ${String.format(Locale.US, "%.2f", cashRisk)} account currency", color = GreenDark, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "This estimate assumes a linear price move and excludes fees, slippage, leverage effects, pip value and contract specifications. Verify the formula for your instrument before use.",
+            color = Muted,
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+            modifier = Modifier.padding(horizontal = 3.dp, vertical = 4.dp)
+        )
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun NumberInput(label: String, value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    Column(Modifier.padding(bottom = 10.dp)) {
+        Text(label, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        Spacer(Modifier.height(5.dp))
+        OutlinedTextField(
+            value = value,
+            onValueChange = { input -> onValueChange(input.filter { it.isDigit() || it == '.' }) },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(placeholder, fontSize = 12.sp, color = Muted) },
+            singleLine = true,
+            shape = RoundedCornerShape(13.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+        )
+    }
+}
+
+@Composable
+private fun JournalScreen() {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+        Spacer(Modifier.height(8.dp))
+        Text("Trading journal", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Build consistency by recording every setup.", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(18.dp))
+        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = White)) {
+            Column(
+                Modifier.fillMaxWidth().padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(Modifier.size(62.dp).clip(CircleShape).background(SoftGreen), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.MenuBook, contentDescription = null, tint = GreenDark, modifier = Modifier.size(28.dp))
+                }
+                Spacer(Modifier.height(13.dp))
+                Text("Your trading story starts here", color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Trade entries, exit prices, notes and outcomes will live here. Local trade storage is planned for the next milestone.",
+                    color = Muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(14.dp))
+                Surface(color = SoftBlue, shape = RoundedCornerShape(11.dp)) {
+                    Text("JOURNAL SETUP", color = Navy, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(15.dp))
+        Text("A useful habit", color = Navy, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Write down the reason for entering a trade before opening it. Review the plan after closing the position.",
+            color = Muted,
+            fontSize = 12.sp,
+            lineHeight = 18.sp
+        )
+    }
+}
