@@ -12,6 +12,8 @@ A native Android trading companion built with Kotlin and Jetpack Compose.
 - No AI module.
 - Demo market sections include crypto, forex, stocks and commodities; values are placeholders, not live prices.
 - Risk-based position-size calculator (basic linear-price model).
+- Instrument detail screens with candlestick charts, selectable demo history windows, EMA 9/21, RSI 14 and MACD calculations.
+- Market rows on the dashboard and markets screen open their matching instrument detail.
 
 ## Stack
 
