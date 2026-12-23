@@ -20,6 +20,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -161,6 +166,8 @@ private fun calculateIndicators(candles: List<Candle>): IndicatorSnapshot {
 @Composable
 internal fun MarketDetailScreen(
     instrument: MarketInstrument,
+    isWatchlisted: Boolean,
+    onToggleWatchlist: () -> Unit,
     onBack: () -> Unit
 ) {
     var timeframe by remember(instrument.symbol) { mutableStateOf("1D") }
@@ -180,9 +187,20 @@ internal fun MarketDetailScreen(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
     ) {
         Spacer(Modifier.height(8.dp))
-        Text(instrument.name, color = Navy, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(3.dp))
-        Text(instrument.symbol, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(instrument.name, color = Navy, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(3.dp))
+                Text(instrument.symbol, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+            IconButton(onClick = onToggleWatchlist) {
+                Icon(
+                    imageVector = if (isWatchlisted) Icons.Default.Star else Icons.Default.StarBorder,
+                    contentDescription = if (isWatchlisted) "Remove from watchlist" else "Add to watchlist",
+                    tint = if (isWatchlisted) Color(0xFFE0A52B) else Muted
+                )
+            }
+        }
         Spacer(Modifier.height(14.dp))
 
         Card(
