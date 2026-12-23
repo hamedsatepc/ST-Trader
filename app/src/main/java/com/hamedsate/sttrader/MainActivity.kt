@@ -816,6 +816,24 @@ private fun JournalScreen() {
     val totalPnl = trades.sumOf { it.pnl }
     val wins = trades.count { it.pnl > 0.0 }
     val losses = trades.count { it.pnl < 0.0 }
+    val grossProfit = trades.filter { it.pnl > 0.0 }.sumOf { it.pnl }
+    val grossLoss = -trades.filter { it.pnl < 0.0 }.sumOf { it.pnl }
+    val winRate = if (trades.isNotEmpty()) wins * 100.0 / trades.size else 0.0
+    val averageWin = if (wins > 0) grossProfit / wins else 0.0
+    val averageLoss = if (losses > 0) grossLoss / losses else 0.0
+    val profitFactor = when {
+        grossLoss > 0.0 -> String.format(Locale.US, "%.2f", grossProfit / grossLoss)
+        grossProfit > 0.0 -> "∞"
+        else -> "—"
+    }
+    var runningPnl = 0.0
+    var peakPnl = 0.0
+    var maxDrawdown = 0.0
+    trades.sortedBy { it.createdAt }.forEach { trade ->
+        runningPnl += trade.pnl
+        peakPnl = maxOf(peakPnl, runningPnl)
+        maxDrawdown = maxOf(maxDrawdown, peakPnl - runningPnl)
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -832,6 +850,15 @@ private fun JournalScreen() {
             JournalStatCard("TRADES", trades.size.toString(), true, Modifier.weight(1f))
             JournalStatCard("W / L", "$wins / $losses", true, Modifier.weight(1f))
         }
+        Spacer(Modifier.height(12.dp))
+        JournalAnalyticsCard(
+            trades = trades,
+            winRate = winRate,
+            averageWin = averageWin,
+            averageLoss = averageLoss,
+            profitFactor = profitFactor,
+            maxDrawdown = maxDrawdown
+        )
         Spacer(Modifier.height(18.dp))
         Text("Trade history", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(9.dp))
@@ -939,6 +966,85 @@ private fun JournalScreen() {
             dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Cancel", color = Muted) } },
             containerColor = White, shape = RoundedCornerShape(22.dp)
         )
+    }
+}
+
+
+@Composable
+private fun JournalAnalyticsCard(
+    trades: List<JournalTrade>,
+    winRate: Double,
+    averageWin: Double,
+    averageLoss: Double,
+    profitFactor: String,
+    maxDrawdown: Double
+) {
+    val chronological = trades.sortedBy { it.createdAt }
+    val curve = chronological.runningFold(0.0) { total, trade -> total + trade.pnl }.drop(1)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = White)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(15.dp)) {
+            Text("Performance analytics", color = Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Calculated from recorded closed trades · before fees", color = Muted, fontSize = 10.sp)
+            Spacer(Modifier.height(12.dp))
+            if (curve.isEmpty()) {
+                Box(Modifier.fillMaxWidth().height(112.dp), contentAlignment = Alignment.Center) {
+                    Text("Your cumulative P&L chart will appear here.", color = Muted, fontSize = 11.sp)
+                }
+            } else {
+                Canvas(Modifier.fillMaxWidth().height(112.dp)) {
+                    val minValue = minOf(0.0, curve.minOrNull() ?: 0.0)
+                    val maxValue = maxOf(0.0, curve.maxOrNull() ?: 0.0)
+                    val span = (maxValue - minValue).coerceAtLeast(0.01)
+                    val left = 5.dp.toPx()
+                    val right = size.width - 5.dp.toPx()
+                    val top = 8.dp.toPx()
+                    val bottom = size.height - 8.dp.toPx()
+                    val zeroY = bottom - ((0.0 - minValue) / span).toFloat() * (bottom - top)
+                    drawLine(Color(0xFFE8EDF1), Offset(left, zeroY), Offset(right, zeroY), strokeWidth = 1.dp.toPx())
+                    val points = curve.mapIndexed { index, value ->
+                        val x = if (curve.size == 1) (left + right) / 2f
+                            else left + (right - left) * index / (curve.size - 1).toFloat()
+                        val y = bottom - ((value - minValue) / span).toFloat() * (bottom - top)
+                        Offset(x, y)
+                    }
+                    if (points.size == 1) {
+                        drawCircle(Green, radius = 4.dp.toPx(), center = points.first())
+                    } else {
+                        val path = Path().apply {
+                            moveTo(points.first().x, points.first().y)
+                            points.drop(1).forEach { lineTo(it.x, it.y) }
+                        }
+                        drawPath(path, Green, style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round))
+                        drawCircle(Green, radius = 3.dp.toPx(), center = points.last())
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                JournalMetric("WIN RATE", String.format(Locale.US, "%.1f%%", winRate), Modifier.weight(1f))
+                JournalMetric("PROFIT FACTOR", profitFactor, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                JournalMetric("AVERAGE WIN", String.format(Locale.US, "%.2f", averageWin), Modifier.weight(1f))
+                JournalMetric("AVERAGE LOSS", String.format(Locale.US, "%.2f", averageLoss), Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(10.dp))
+            JournalMetric("MAX DRAWDOWN", String.format(Locale.US, "%.2f", maxDrawdown), Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun JournalMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(CanvasBg).padding(10.dp)) {
+        Text(label, color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text(value, color = Navy, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 
