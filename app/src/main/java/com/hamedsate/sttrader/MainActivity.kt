@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -345,6 +346,20 @@ private fun AppShell(
     onAccountAction: () -> Unit
 ) {
     var openedInstrument by remember { mutableStateOf<MarketInstrument?>(null) }
+    val context = LocalContext.current
+    val watchlistPrefs = remember(context) {
+        context.getSharedPreferences("st_trader_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var watchlist by remember {
+        mutableStateOf(watchlistPrefs.getStringSet("watchlist_symbols", emptySet()).orEmpty().toSet())
+    }
+    val toggleWatchlist: (String) -> Unit = { symbol ->
+        val updated = watchlist.toMutableSet().apply {
+            if (contains(symbol)) remove(symbol) else add(symbol)
+        }.toSet()
+        watchlist = updated
+        watchlistPrefs.edit().putStringSet("watchlist_symbols", updated).apply()
+    }
 
     BackHandler(enabled = openedInstrument != null) {
         openedInstrument = null
@@ -390,11 +405,14 @@ private fun AppShell(
             if (instrument != null) {
                 MarketDetailScreen(
                     instrument = instrument,
+                    isWatchlisted = instrument.symbol in watchlist,
+                    onToggleWatchlist = { toggleWatchlist(instrument.symbol) },
                     onBack = { openedInstrument = null }
                 )
             } else {
                 when (tab) {
                     TraderTab.HOME -> HomeScreen(
+                        watchlistSymbols = watchlist,
                         onOpenMarkets = { onTabSelected(TraderTab.MARKETS) },
                         onInstrumentSelected = { openedInstrument = it }
                     )
@@ -454,6 +472,7 @@ private fun AppShell(
 
 @Composable
 private fun HomeScreen(
+    watchlistSymbols: Set<String>,
     onOpenMarkets: () -> Unit,
     onInstrumentSelected: (MarketInstrument) -> Unit
 ) {
@@ -489,6 +508,37 @@ private fun HomeScreen(
             }
         }
 
+        Spacer(Modifier.height(17.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("My watchlist", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("${watchlistSymbols.size} SAVED", color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(8.dp))
+        if (watchlistSymbols.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = White)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(15.dp)) {
+                    Text("Your watchlist is empty", color = Navy, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Open a market and tap the star to save it here. Your list stays on this device.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                    TextButton(onClick = onOpenMarkets) { Text("Explore markets", color = GreenDark) }
+                }
+            }
+        } else {
+            watchlistSymbols.sorted().forEach { symbol ->
+                val savedInstrument = DemoMarkets.find(symbol)
+                MarketRow(
+                    savedInstrument.symbol,
+                    savedInstrument.name,
+                    String.format(Locale.US, "%,.2f", savedInstrument.price),
+                    (if (savedInstrument.change >= 0) "+" else "") + String.format(Locale.US, "%.2f%%", savedInstrument.change)
+                ) { onInstrumentSelected(savedInstrument) }
+            }
+        }
         Spacer(Modifier.height(17.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Popular markets", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
