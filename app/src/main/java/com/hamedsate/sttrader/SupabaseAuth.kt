@@ -2,9 +2,7 @@ package com.hamedsate.sttrader
 
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.providers.builtin.Email
-import io.github.jan.supabase.auth.providers.builtin.OTP
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.createSupabaseClient
 import kotlinx.coroutines.flow.first
@@ -67,20 +65,6 @@ internal object SupabaseAuthRepository {
         }
     }
 
-    suspend fun sendPhoneCode(phone: String) {
-        client.auth.signInWith(OTP) {
-            this.phone = phone.trim()
-            createUser = true
-        }
-    }
-
-    suspend fun verifyPhoneCode(phone: String, code: String) {
-        client.auth.verifyPhoneOtp(
-            type = OtpType.Phone.SMS,
-            phone = phone.trim(),
-            token = code.trim()
-        )
-    }
 
     suspend fun signOut() {
         if (isConfigured) client.auth.signOut()
