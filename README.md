@@ -50,14 +50,14 @@ app/build/outputs/apk/debug/app-debug.apk
 
 The Android app supports:
 - Email + password sign-up and sign-in.
-- Phone sign-in/sign-up using a six-digit SMS OTP.
 - Guest Mode without a cloud account (guest access is not cloud-synced).
+- No phone-number or SMS authentication; no SMS provider or SMS fees are required.
 
 The repository intentionally contains no Supabase project credentials. To enable cloud authentication:
 
 1. Create a Supabase project in the Supabase Dashboard.
 2. Open **SQL Editor** and run `supabase/migrations/0001_profiles.sql`.
-3. In **Authentication → Providers**, enable Email. Enable Phone and configure an SMS provider (Twilio, Vonage, MessageBird, or another provider supported by Supabase) before testing SMS OTP.
+3. In **Authentication → Providers**, enable Email. Phone authentication is not used by this app.
 4. Copy the project URL and the **publishable** key from the project's Connect/API settings. Never use a `service_role` or secret key in the Android app.
 5. In GitHub, open **Settings → Secrets and variables → Actions → Variables** and add:
    - `SUPABASE_URL`
@@ -68,8 +68,6 @@ The GitHub Actions workflow passes these values into Gradle at build time. They 
 Without these project variables, the app still builds and Guest Mode works, but cloud sign-in buttons stay disabled and the app explains that Supabase is not configured.
 
 For local Gradle builds, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as environment variables or Gradle project properties.
-
-**SMS note:** Phone OTP delivery is not active merely by adding the SDK. It requires Phone authentication to be enabled and an SMS provider configured in the Supabase project. Provider fees, regional availability, and SMS rate limits apply. Use Supabase test phone numbers while developing.
 
 ## Next milestones
 
