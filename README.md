@@ -27,12 +27,14 @@ A native Android trading companion built with Kotlin and Jetpack Compose.
 
 Open this folder in Android Studio. Install Android SDK Platform 37 and use JDK 17 or newer. The first Gradle sync requires internet access to download Android and Compose dependencies.
 
-This repository's `gradlew` launcher delegates to a locally installed Gradle. Install Gradle 9.6.0 and make sure `gradle --version` reports that version, or configure Android Studio to use a local Gradle 9.6.0 installation.
+The Linux `gradlew` launcher downloads the official Gradle 9.6.0 binary distribution on first use and validates its published SHA-256 checksum. You do not need to install Gradle system-wide. It requires `curl`, `unzip`, and `sha256sum`.
 
-Build a debug APK:
+Make the launcher executable once, then build:
 
 ```bash
-gradle :app:assembleDebug
+chmod +x gradlew
+./gradlew --version
+./gradlew :app:assembleDebug
 ```
 
 APK output:
