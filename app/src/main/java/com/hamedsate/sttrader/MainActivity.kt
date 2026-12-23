@@ -754,44 +754,202 @@ private fun NumberInput(label: String, value: String, onValueChange: (String) ->
     }
 }
 
+private data class JournalTrade(
+    val id: Long,
+    val symbol: String,
+    val side: String,
+    val entry: Double,
+    val exit: Double,
+    val quantity: Double,
+    val notes: String,
+    val createdAt: Long
+) {
+    val pnl: Double get() = (exit - entry) * quantity * if (side == "Long") 1.0 else -1.0
+}
+
 @Composable
 private fun JournalScreen() {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("st_trader_journal", android.content.Context.MODE_PRIVATE) }
+    fun loadTrades(): List<JournalTrade> {
+        val array = runCatching { org.json.JSONArray(prefs.getString("trades", "[]")) }.getOrNull()
+            ?: org.json.JSONArray()
+        return (0 until array.length()).mapNotNull { index ->
+            runCatching {
+                val item = array.getJSONObject(index)
+                JournalTrade(
+                    id = item.getLong("id"),
+                    symbol = item.getString("symbol"),
+                    side = item.getString("side"),
+                    entry = item.getDouble("entry"),
+                    exit = item.getDouble("exit"),
+                    quantity = item.getDouble("quantity"),
+                    notes = item.optString("notes"),
+                    createdAt = item.getLong("createdAt")
+                )
+            }.getOrNull()
+        }.sortedByDescending { it.createdAt }
+    }
+    var trades by remember { mutableStateOf(loadTrades()) }
+    var showAddDialog by remember { mutableStateOf(false) }
+    var symbol by remember { mutableStateOf("") }
+    var side by remember { mutableStateOf("Long") }
+    var entry by remember { mutableStateOf("") }
+    var exit by remember { mutableStateOf("") }
+    var quantity by remember { mutableStateOf("1") }
+    var notes by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+
+    fun persist(items: List<JournalTrade>) {
+        val array = org.json.JSONArray()
+        items.forEach { trade ->
+            array.put(org.json.JSONObject().apply {
+                put("id", trade.id); put("symbol", trade.symbol); put("side", trade.side)
+                put("entry", trade.entry); put("exit", trade.exit); put("quantity", trade.quantity)
+                put("notes", trade.notes); put("createdAt", trade.createdAt)
+            })
+        }
+        prefs.edit().putString("trades", array.toString()).apply()
+        trades = items.sortedByDescending { it.createdAt }
+    }
+
+    val totalPnl = trades.sumOf { it.pnl }
+    val wins = trades.count { it.pnl > 0.0 }
+    val losses = trades.count { it.pnl < 0.0 }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         Spacer(Modifier.height(8.dp))
-        Text("Trading journal", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-        Text("Build consistency by recording every setup.", color = Muted, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Trading journal", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Track decisions. Review performance.", color = Muted, fontSize = 12.sp)
+            }
+            Button(onClick = { error = ""; showAddDialog = true }, shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("＋ Add trade", fontWeight = FontWeight.Bold) }
+        }
+        Spacer(Modifier.height(15.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            JournalStatCard("NET P&L", String.format(Locale.US, "%+.2f", totalPnl), totalPnl >= 0, Modifier.weight(1f))
+            JournalStatCard("TRADES", trades.size.toString(), true, Modifier.weight(1f))
+            JournalStatCard("W / L", "$wins / $losses", true, Modifier.weight(1f))
+        }
         Spacer(Modifier.height(18.dp))
-        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = White)) {
-            Column(
-                Modifier.fillMaxWidth().padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(Modifier.size(62.dp).clip(CircleShape).background(SoftGreen), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.MenuBook, contentDescription = null, tint = GreenDark, modifier = Modifier.size(28.dp))
+        Text("Trade history", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(9.dp))
+        if (trades.isEmpty()) {
+            Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = White)) {
+                Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Default.MenuBook, contentDescription = null, tint = GreenDark, modifier = Modifier.size(34.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Text("No trades recorded yet", color = Navy, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Spacer(Modifier.height(5.dp))
+                    Text("Add your first closed trade to start tracking your results. Records are stored on this device.", color = Muted, fontSize = 11.sp, lineHeight = 16.sp, textAlign = TextAlign.Center)
                 }
-                Spacer(Modifier.height(13.dp))
-                Text("Your trading story starts here", color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Trade entries, exit prices, notes and outcomes will live here. Local trade storage is planned for the next milestone.",
-                    color = Muted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(14.dp))
-                Surface(color = SoftBlue, shape = RoundedCornerShape(11.dp)) {
-                    Text("JOURNAL SETUP", color = Navy, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+            }
+        } else {
+            trades.forEach { trade ->
+                val positive = trade.pnl >= 0.0
+                Card(Modifier.fillMaxWidth().padding(bottom = 9.dp), shape = RoundedCornerShape(17.dp),
+                    colors = CardDefaults.cardColors(containerColor = White)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(trade.symbol, color = Navy, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                                Text("${trade.side} · ${java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date(trade.createdAt))}",
+                                    color = Muted, fontSize = 10.sp)
+                            }
+                            Text(String.format(Locale.US, "%+.2f", trade.pnl), color = if (positive) GreenDark else Color(0xFFD45B5B),
+                                fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text("Entry ${trade.entry}  ·  Exit ${trade.exit}  ·  Size ${trade.quantity}", color = Ink, fontSize = 11.sp)
+                        if (trade.notes.isNotBlank()) {
+                            Spacer(Modifier.height(5.dp))
+                            Text(trade.notes, color = Muted, fontSize = 11.sp, lineHeight = 15.sp)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { persist(trades.filterNot { it.id == trade.id }) }) {
+                                Text("Delete", color = Color(0xFFD45B5B), fontSize = 11.sp)
+                            }
+                        }
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(15.dp))
-        Text("A useful habit", color = Navy, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Write down the reason for entering a trade before opening it. Review the plan after closing the position.",
-            color = Muted,
-            fontSize = 12.sp,
-            lineHeight = 18.sp
+        Spacer(Modifier.height(18.dp))
+        Text("P&L is calculated as (exit − entry) × quantity for Long trades, and the inverse for Short trades. Fees, funding, leverage and currency conversion are not included.",
+            color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+        Spacer(Modifier.height(20.dp))
+    }
+
+    if (showAddDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddDialog = false },
+            title = { Text("Add closed trade", color = Navy, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(Modifier.height(420.dp).verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(value = symbol, onValueChange = { symbol = it.uppercase(Locale.US) },
+                        label = { Text("Symbol (e.g. BTC/USD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("Long", "Short").forEach { option ->
+                            Surface(Modifier.weight(1f).clickable { side = option },
+                                color = if (side == option) SoftGreen else CanvasBg, shape = RoundedCornerShape(12.dp)) {
+                                Text(option, modifier = Modifier.padding(12.dp), color = if (side == option) GreenDark else Muted,
+                                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = entry, onValueChange = { entry = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Entry price") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = exit, onValueChange = { exit = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Exit price") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = quantity, onValueChange = { quantity = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Quantity / units") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes (optional)") },
+                        modifier = Modifier.fillMaxWidth(), minLines = 2)
+                    if (error.isNotBlank()) {
+                        Spacer(Modifier.height(7.dp))
+                        Text(error, color = Color(0xFFD45B5B), fontSize = 11.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val entryValue = entry.toDoubleOrNull()
+                    val exitValue = exit.toDoubleOrNull()
+                    val quantityValue = quantity.toDoubleOrNull()
+                    when {
+                        symbol.isBlank() -> error = "Enter a symbol."
+                        entryValue == null || entryValue <= 0.0 -> error = "Enter a valid entry price."
+                        exitValue == null || exitValue <= 0.0 -> error = "Enter a valid exit price."
+                        quantityValue == null || quantityValue <= 0.0 -> error = "Enter a quantity greater than zero."
+                        else -> {
+                            persist(trades + JournalTrade(System.currentTimeMillis(), symbol.trim(), side,
+                                entryValue, exitValue, quantityValue, notes.trim(), System.currentTimeMillis()))
+                            symbol = ""; entry = ""; exit = ""; quantity = "1"; notes = ""; side = "Long"
+                            showAddDialog = false
+                        }
+                    }
+                }) { Text("Save trade", color = GreenDark, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("Cancel", color = Muted) } },
+            containerColor = White, shape = RoundedCornerShape(22.dp)
         )
+    }
+}
+
+@Composable
+private fun JournalStatCard(title: String, value: String, positive: Boolean, modifier: Modifier = Modifier) {
+    Card(modifier, shape = RoundedCornerShape(15.dp), colors = CardDefaults.cardColors(containerColor = White)) {
+        Column(Modifier.fillMaxWidth().padding(11.dp)) {
+            Text(title, color = Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(value, color = if (title == "NET P&L" && !positive) Color(0xFFD45B5B) else Navy,
+                fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+        }
     }
 }
