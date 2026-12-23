@@ -87,15 +87,15 @@ import androidx.core.view.WindowInsetsControllerCompat
 import java.util.Locale
 import kotlin.math.abs
 
-private val Navy = Color(0xFF102B50)
-private val Green = Color(0xFF08A66A)
-private val GreenDark = Color(0xFF078653)
-private val CanvasBg = Color(0xFFF4F6F9)
-private val Muted = Color(0xFF8793A3)
-private val Ink = Color(0xFF18283D)
-private val SoftGreen = Color(0xFFE9F7F0)
-private val SoftBlue = Color(0xFFEEF3FA)
-private val White = Color.White
+internal val Navy = Color(0xFF102B50)
+internal val Green = Color(0xFF08A66A)
+internal val GreenDark = Color(0xFF078653)
+internal val CanvasBg = Color(0xFFF4F6F9)
+internal val Muted = Color(0xFF8793A3)
+internal val Ink = Color(0xFF18283D)
+internal val SoftGreen = Color(0xFFE9F7F0)
+internal val SoftBlue = Color(0xFFEEF3FA)
+internal val White = Color.White
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
