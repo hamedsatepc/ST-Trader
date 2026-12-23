@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ShowChart
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.AlertDialog
@@ -61,6 +62,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -81,6 +84,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -120,15 +124,37 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class TraderTab(val label: String) {
-    HOME("Home"), MARKETS("Markets"), TOOLS("Tools"), JOURNAL("Journal")
+    HOME("Home"), MARKETS("Markets"), TOOLS("Tools"), JOURNAL("Journal"), ACCOUNT("Account")
 }
+
+private enum class AccountState { RESTORING, SIGNED_OUT, AUTHENTICATED, GUEST }
+private enum class AppDestination { WELCOME, RESTORING, AUTHENTICATION, ACCOUNT_APP, GUEST_APP }
 
 @Composable
 private fun STTraderApp() {
     var started by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableStateOf(TraderTab.HOME) }
+    var accountState by remember { mutableStateOf(AccountState.RESTORING) }
+    var accountLabel by remember { mutableStateOf("Signed-in account") }
     var showExitDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        accountState = if (SupabaseAuthRepository.restoreSession()) {
+            AccountState.AUTHENTICATED
+        } else {
+            AccountState.SIGNED_OUT
+        }
+    }
+
+    val destination = when {
+        !started -> AppDestination.WELCOME
+        accountState == AccountState.RESTORING -> AppDestination.RESTORING
+        accountState == AccountState.SIGNED_OUT -> AppDestination.AUTHENTICATION
+        accountState == AccountState.GUEST -> AppDestination.GUEST_APP
+        else -> AppDestination.ACCOUNT_APP
+    }
 
     val goBack = {
         if (selectedTab != TraderTab.HOME) selectedTab = TraderTab.HOME
@@ -138,10 +164,14 @@ private fun STTraderApp() {
     BackHandler {
         if (showExitDialog) {
             showExitDialog = false
-        } else if (started) {
-            goBack()
-        } else {
+        } else if (!started) {
             showExitDialog = true
+        } else {
+            when (accountState) {
+                AccountState.RESTORING -> showExitDialog = true
+                AccountState.SIGNED_OUT -> started = false
+                AccountState.AUTHENTICATED, AccountState.GUEST -> goBack()
+            }
         }
     }
 
@@ -157,22 +187,45 @@ private fun STTraderApp() {
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = CanvasBg) {
             AnimatedContent(
-                targetState = started,
+                targetState = destination,
                 transitionSpec = {
                     (fadeIn(tween(420, easing = FastOutSlowInEasing)) +
                         slideInHorizontally(tween(420)) { it / 12 }) togetherWith
                         (fadeOut(tween(260)) + slideOutHorizontally(tween(260)) { -it / 16 })
                 },
-                label = "welcome_to_app"
-            ) { isStarted ->
-                if (isStarted) {
-                    AppShell(
+                label = "root_destination_transition"
+            ) { screen ->
+                when (screen) {
+                    AppDestination.WELCOME -> WelcomeScreen(onStart = { started = true })
+                    AppDestination.RESTORING -> AuthLoadingScreen()
+                    AppDestination.AUTHENTICATION -> AuthenticationScreen(
+                        onBack = { started = false },
+                        onAuthenticated = { identifier ->
+                            accountLabel = identifier
+                            accountState = AccountState.AUTHENTICATED
+                            selectedTab = TraderTab.HOME
+                        },
+                        onGuest = {
+                            accountLabel = "Guest session"
+                            accountState = AccountState.GUEST
+                            selectedTab = TraderTab.HOME
+                        }
+                    )
+                    AppDestination.ACCOUNT_APP, AppDestination.GUEST_APP -> AppShell(
                         selectedTab = selectedTab,
                         onTabSelected = { selectedTab = it },
-                        onBack = goBack
+                        onBack = goBack,
+                        isGuest = accountState == AccountState.GUEST,
+                        accountLabel = accountLabel,
+                        onAccountAction = {
+                            if (accountState == AccountState.AUTHENTICATED) {
+                                scope.launch { runCatching { SupabaseAuthRepository.signOut() } }
+                            }
+                            accountState = AccountState.SIGNED_OUT
+                            accountLabel = ""
+                            selectedTab = TraderTab.HOME
+                        }
                     )
-                } else {
-                    WelcomeScreen(onStart = { started = true })
                 }
             }
         }
@@ -198,6 +251,17 @@ private fun STTraderApp() {
                 containerColor = White,
                 shape = RoundedCornerShape(24.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun AuthLoadingScreen() {
+    Box(Modifier.fillMaxSize().background(CanvasBg), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator(color = Green)
+            Spacer(Modifier.height(12.dp))
+            Text("Restoring your account…", color = Navy, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -274,7 +338,10 @@ private fun WelcomeScreen(onStart: () -> Unit) {
 private fun AppShell(
     selectedTab: TraderTab,
     onTabSelected: (TraderTab) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    isGuest: Boolean,
+    accountLabel: String,
+    onAccountAction: () -> Unit
 ) {
     var openedInstrument by remember { mutableStateOf<MarketInstrument?>(null) }
 
@@ -296,10 +363,10 @@ private fun AppShell(
                 Text("ST Trader", color = Navy, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 Text(openedInstrument?.symbol ?: selectedTab.label, color = Muted, fontSize = 11.sp)
             }
-            Surface(color = SoftGreen, shape = CircleShape) {
+            Surface(color = if (isGuest) SoftBlue else SoftGreen, shape = CircleShape) {
                 Text(
-                    "DEMO",
-                    color = GreenDark,
+                    if (isGuest) "GUEST" else "ACCOUNT",
+                    color = if (isGuest) Navy else GreenDark,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.sp,
@@ -335,6 +402,11 @@ private fun AppShell(
                     )
                     TraderTab.TOOLS -> ToolsScreen()
                     TraderTab.JOURNAL -> JournalScreen()
+                    TraderTab.ACCOUNT -> AccountScreen(
+                        isGuest = isGuest,
+                        accountLabel = accountLabel,
+                        onAccountAction = onAccountAction
+                    )
                 }
             }
         }
@@ -366,6 +438,13 @@ private fun AppShell(
                 onClick = { onTabSelected(TraderTab.JOURNAL) },
                 icon = { Icon(Icons.Default.MenuBook, contentDescription = null) },
                 label = { Text("Journal") },
+                colors = NavigationBarItemDefaults.colors(selectedIconColor = GreenDark, indicatorColor = SoftGreen)
+            )
+            NavigationBarItem(
+                selected = selectedTab == TraderTab.ACCOUNT,
+                onClick = { onTabSelected(TraderTab.ACCOUNT) },
+                icon = { Icon(Icons.Default.Person, contentDescription = null) },
+                label = { Text("Account") },
                 colors = NavigationBarItemDefaults.colors(selectedIconColor = GreenDark, indicatorColor = SoftGreen)
             )
         }
