@@ -19,7 +19,7 @@ A native Android trading companion built with Kotlin and Jetpack Compose.
 - Jetpack Compose + Material 3
 - Android Gradle Plugin 9.4.0
 - Gradle 9.6.0
-- Compose BOM 2026.12.00
+- Compose BOM 2026.09.00
 - Minimum Android API 26
 - Java 17
 
@@ -27,7 +27,7 @@ A native Android trading companion built with Kotlin and Jetpack Compose.
 
 Open this folder in Android Studio. Install Android SDK Platform 37 and use JDK 17 or newer. The first Gradle sync requires internet access to download Android and Compose dependencies.
 
-The repository uses a small `gradlew` launcher that delegates to a locally installed Gradle. Install Gradle 9.6.0 and make sure `gradle --version` reports that version, or configure Android Studio to use a local Gradle 9.6.0 installation.
+This repository's `gradlew` launcher delegates to a locally installed Gradle. Install Gradle 9.6.0 and make sure `gradle --version` reports that version, or configure Android Studio to use a local Gradle 9.6.0 installation.
 
 Build a debug APK:
 
