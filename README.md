@@ -10,7 +10,7 @@ A native Android trading companion built with Kotlin and Jetpack Compose.
 - App-level Back control on every main screen, Android system Back handling, and exit confirmation.
 - Motion system: logo entrance, animated welcome transition, screen transitions, and spring-based navigation feedback.
 - No AI module.
-- Market values are visibly marked as demo placeholders. They are not live prices.
+- Demo market sections include crypto, forex, stocks and commodities; values are placeholders, not live prices.
 - Risk-based position-size calculator (basic linear-price model).
 
 ## Stack
