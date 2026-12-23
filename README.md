@@ -46,6 +46,25 @@ app/build/outputs/apk/debug/app-debug.apk
 ```
 
 
+## Production release signing for Myket
+
+Debug APKs are for testing only. They are **not suitable for Myket submission**. The repository now has a separate GitHub Actions job that builds a production-signed release APK when signing is configured.
+
+Create one Android upload/release keystore on a trusted computer and keep a secure offline backup. Never commit the keystore or passwords to this repository. Add these values in **GitHub → Settings → Secrets and variables → Actions → Secrets**:
+
+- `ANDROID_KEYSTORE_BASE64`: the keystore file encoded as a single Base64 string.
+- `ANDROID_KEYSTORE_PASSWORD`: keystore password.
+- `ANDROID_KEY_ALIAS`: key alias.
+- `ANDROID_KEY_PASSWORD`: key password.
+
+Then add this repository Actions variable under **Settings → Secrets and variables → Actions → Variables**:
+
+- `RELEASE_SIGNING_READY` = `true`
+
+The release job restores the keystore only in the temporary GitHub Actions runner, builds `app-release.apk`, and uploads it as the `ST-Trader-release-apk` artifact. A version tag such as `v0.4.0` also publishes that signed APK as a GitHub Release. Do not lose the keystore: future updates must be signed with the same key or Android/Myket may reject them as updates.
+
+The keystore is deliberately not generated or stored by the workflow. The app's signing key belongs to the publisher and must remain private.
+
 ## Supabase account setup
 
 The Android app supports:
@@ -69,13 +88,12 @@ Without these project variables, the app still builds and Guest Mode works, but 
 
 For local Gradle builds, set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` as environment variables or Gradle project properties.
 
-## Next milestones
+## Remaining release-readiness work
 
-1. Integrate verified live market-data providers, with timestamps and stale-data handling.
-2. Add interactive candlestick charts and RSI, MACD, EMA and SMA calculations.
-3. Add a Room-backed trade journal.
-4. Expand risk calculations for instrument precision, contract size, pip value, fees, slippage and leverage.
-5. Add notifications, preferences, accessibility checks, tests and release signing.
+1. Connect a licensed/appropriate live market-data provider and show source, timestamp, connection state and stale-data warnings. Until then, all market prices and chart candles are Demo data.
+2. Expand the position-size calculator for instrument precision, contract size, pip value, fees, slippage and leverage; clearly label unsupported contract types.
+3. Add automated unit/UI tests, accessibility checks, crash handling and final device testing.
+4. Complete privacy-policy and store-listing materials, then verify the signed release APK and Myket requirements before submission.
 
 ## Important
 
